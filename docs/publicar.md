@@ -25,7 +25,7 @@ Una de estas tres:
 En un equipo sin red o, como poco, con la llave en un USB que solo conectas para firmar:
 
 ```powershell
-minisign -G -p llave-publicacion.pub -s E:\resguardo\llave-publicacion.key
+minisign -G -p llave-publicacion.pub -s $env:USERPROFILE\Secretos\resguardo\llave-publicacion.key
 ```
 
 - Pide una **contraseña larga** (una frase de 5 o 6 palabras). minisign cifra la llave con ella.
@@ -43,22 +43,22 @@ Ponla en el repositorio:
 ## 3. Cada versión
 
 1. **Versión y compilación** (como siempre): sube el número en `crates/agente/Cargo.toml` y `crates/servidor/Cargo.toml`, comprobaciones (`AGENTS.md`), `npm run build:agente` y `npm run build:servidor`. Los paquetes de Linux, de la CI (`resguardo-agente-x86_64-linux-musl.tar.gz` y el de `aarch64`).
-2. **Una carpeta con lo que se publica**, p. ej. `F:\publicar\0.7.25\`:
+2. **Una carpeta con lo que se publica**, p. ej. `..\publicar\0.7.25\` (la carpeta `publicar` junto al repositorio):
    - `Resguardo-Agente_0.7.25_x64-setup.exe`
    - `resguardo-agente-x86_64-linux-musl.tar.gz`
    - `resguardo-agente-aarch64-linux-musl.tar.gz`
-3. **Firmar** (conecta el USB de la llave):
+3. **Firmar** (con la llave a mano: en su carpeta, p. ej. `$env:USERPROFILE\Secretos\resguardo\`, o en el USB):
 
    ```powershell
-   node scripts/firmar-publicacion.mjs F:\publicar\0.7.25 --llave E:\resguardo\llave-publicacion.key --tambien-paquetes --notas "Arreglos de las copias externas."
+   node scripts/firmar-publicacion.mjs ..\publicar\0.7.25 --llave $env:USERPROFILE\Secretos\resguardo\llave-publicacion.key --tambien-paquetes --notas "Arreglos de las copias externas."
    ```
 
-   Deja `manifiesto-agente.json` y `manifiesto-agente.json.minisig` (y un `.minisig` por cada `.tar.gz`). minisign pide la contraseña (una vez por archivo). El script comprueba la firma con minisign y con las mismas reglas que el agente; si dice que no vale, no publiques. Desconecta el USB.
+   Deja `manifiesto-agente.json` y `manifiesto-agente.json.minisig` (y un `.minisig` por cada `.tar.gz`). minisign pide la contraseña (una vez por archivo). El script comprueba la firma con minisign y con las mismas reglas que el agente; si dice que no vale, no publiques. Si la llave está en un USB, desconéctalo.
    - `--minimo-desde 0.7.20`: los equipos más antiguos no se actualizan solos a esta (necesitan una intermedia).
 4. **GitHub** (publicación `v0.7.25`): sube los archivos, el manifiesto y las firmas:
 
    ```powershell
-   gh release upload v0.7.25 (Get-ChildItem F:\publicar\0.7.25 -File).FullName --repo evercarog/resguardo
+   gh release upload v0.7.25 (Get-ChildItem ..\publicar\0.7.25 -File).FullName --repo evercarog/resguardo
    ```
 
    Los equipos que pueden salir a Internet la verán en GitHub (`releases/latest/download/manifiesto-agente.json`) si sus consolas no la tienen.

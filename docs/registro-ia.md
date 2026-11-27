@@ -2,6 +2,10 @@
 
 Cada sesión de un asistente de IA añade una entrada **al principio** (la más reciente arriba). Ver `AGENTS.md`.
 
+## 2026-11-27 · `ia/publicar-rutas` · Rutas de `publicar.md` en el equipo nuevo
+
+Claude Code (Opus). Pedido: corregir las rutas de `docs/publicar.md` tras pasar a otro equipo (las de antes, `E:\resguardo\` y `F:\publicar\`, ya no existen). Ahora: la llave en `$env:USERPROFILE\Secretos\resguardo\` (o en un USB) y lo que se publica en `..\publicar\<versión>`, junto al repositorio; sin rutas con el nombre del usuario. Solo documentación. En este equipo se instalaron Rust estable (1.100), las Build Tools de Visual Studio 2022, NSIS 3.13 (añadido al `PATH` del usuario) y minisign 0.12 (winget, del autor `jedisct1`; sin comparar aún su SHA-256 con el zip oficial, como pide `publicar.md` §1).
+
 ## 2026-11-02 · `ia/083-pulido` · Versión 0.8.3: unión de las cinco ramas, revisión general y publicación
 
 Claude Code (Opus), en autónomo. Pedido: «Haz un análisis general de la app y saca una nueva versión… trabaja autónomamente hasta que publiques» (con el visto bueno para subir la versión; firma y `gh release create`, el responsable).
