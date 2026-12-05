@@ -2,6 +2,17 @@
 
 Cada sesión de un asistente de IA añade una entrada **al principio** (la más reciente arriba). Ver `AGENTS.md`.
 
+## 2026-12-05 · `ia/deps-avisos` · Avisos de seguridad nuevos de cargo-deny
+
+Claude Code (Opus). Pedido: arreglar el trabajo de cargo-deny del CI, que falla en el PR de `ia/084-vinculo-duradero` por avisos de RustSec publicados después del último CI de `main` (2026-11-03). La rama no cambiaba dependencias.
+
+- **`lettre` 0.11.23 → 0.11.25** (RUSTSEC-2026-0560, 0561 y 0562: STARTTLS, falta de dot-stuffing y pánico con un EHLO en blanco, en el correo de los avisos). `cargo update`, sin cambios de código.
+- **`rusqlite` 0.37 → 0.43** (`libsqlite3-sys` 0.40, SQLite ≥ 3.54; RUSTSEC-2026-0459: SQLite antes de 3.54 puede devolver memoria sin iniciar al abrir una base con un `-wal` de otro tamaño de página). El servidor compila sin cambios.
+- **`chrono` sin mantener** (RUSTSEC-2026-0543): no hay versión segura ni se conoce ningún fallo. Queda como excepción justificada en `deny.toml`; cambiarlo por `jiff` o `time` toca las fechas del contrato y los vectores, así que va en su propia tarea.
+- Con la base de avisos de hoy salieron además: **`url` 2.5.9** (RUSTSEC-2026-0592), **`cookie` 0.18.3** (RUSTSEC-2026-0594) y **`pin-project-lite` 0.2.19** (la 0.2.17 estaba retirada), todos con `cargo update`. **`curve25519-dalek` 4.1.3** (RUSTSEC-2026-0620, motor AVX-512) queda como excepción: en la 4.x ese motor solo entra compilando con nightly y Resguardo se compila con stable; pasar a la 5 obliga a cambiar `crypto_box` y `ed25519-dalek`.
+
+**Comprobado:** `cargo deny check` (todo bien), `cargo fmt`, `clippy -D warnings` y `cargo test --workspace --no-fail-fast`: el servidor, con rusqlite 0.43, pasa todas (192 + las de integración); motor, protocolo y app, bien; en el agente fallan solo las 4 que restauran sin permisos de administrador en este PC (entrada del 2026-11-02). Nada de esto toca la consola.
+
 ## 2026-11-02 · `ia/083-pulido` · Versión 0.8.3: unión de las cinco ramas, revisión general y publicación
 
 Claude Code (Opus), en autónomo. Pedido: «Haz un análisis general de la app y saca una nueva versión… trabaja autónomamente hasta que publiques» (con el visto bueno para subir la versión; firma y `gh release create`, el responsable).
