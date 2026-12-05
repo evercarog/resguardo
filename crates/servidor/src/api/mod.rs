@@ -307,6 +307,8 @@ pub fn router(st: St) -> Router {
         .route("/api/clientes/{c}/resumen", get(equipos::resumen))
         .route("/api/clientes/{c}/equipos", get(equipos::listar))
         .route("/api/clientes/{c}/equipos/{e}", get(equipos::ver).patch(equipos::renombrar))
+        // 16ab: quitar un equipo sustituido (el mismo, vuelto a vincular, ya con su configuración).
+        .route("/api/clientes/{c}/equipos/{e}/sustituido", axum::routing::post(equipos::quitar_sustituido))
         .route("/api/clientes/{c}/equipos/{e}/atencion", post(equipos::atencion))
         .route("/api/clientes/{c}/equipos/{e}/etiquetas", put(equipos::poner_etiquetas))
         .route("/api/clientes/{c}/equipos/{e}/anillo", put(crate::publicaciones::poner_anillo))

@@ -2,7 +2,7 @@
 
 Cada sesión de un asistente de IA añade una entrada **al principio** (la más reciente arriba). Ver `AGENTS.md`.
 
-## 2026-12-05 · `ia/084-vinculo-duradero` · El vínculo con las consolas sobrevive a un reinicio forzado
+## 2026-12-05 · `ia/084-vinculo-duradero` · El vínculo con las consolas sobrevive a un reinicio forzado, y «Este equipo sustituye a…»
 
 Claude Code (Opus). Pedido: averiguar por qué un equipo de un cliente salía «desconectado» y con copias fallidas, y arreglarlo en el agente.
 
@@ -12,7 +12,11 @@ Claude Code (Opus). Pedido: averiguar por qué un equipo de un cliente salía «
 
 **Comprobado:** `cargo fmt`, `clippy -p resguardo-agente -D warnings`, `cargo test -p resguardo-agente` (493 bien; fallan las 4 de restaurar de siempre en este equipo: Windows no deja restaurar la fecha de `C:\Users` sin administrador, igual en `main`). **Sin probar:** un corte de luz real, y la consola y el servidor completos (no se tocaron).
 
-**Visto de paso:** un antivirus con revisión de HTTPS (ESET «SSL Filter») hace que `vincular` diga «el certificado del servidor cambió en mitad de la vinculación» con una consola en el 443: correcto, pero el mensaje podría nombrar al emisor del certificado que llega para que se reconozca el antivirus. Pendiente para la 0.8.4: «este equipo sustituye a…», vigilancia de inactividad en las copias (20 h colgadas sin decir nada), plazo para la instantánea de Windows.
+**Después, con el visto bueno del responsable: «Este equipo sustituye a…»** ([sustituir-equipo.md](sustituir-equipo.md), 16ab). Agente: orden `recuperar_configuracion { equipo, seq, cifrado }` (`sustituir_v2.rs`, clave de administración, solo administradores, sin espera; `admite: "recuperar_configuracion"`): abre con su `K_cfg` el documento cifrado del equipo viejo y recupera solo los repositorios que ya tiene en `agent.json` con el mismo id y ubicación y con su contraseña en `secrets.bin`, en destinos `local` y `rest`; aplica sus copias con los mismos ids (sustituyen a las de `agent.json`). El documento lleva ahora `repositorios[].ruta` si la carpeta no es el id. Servidor: `POST …/equipos/{e}/sustituido` para quitar el viejo (sin contacto, y solo si el nuevo tiene una `recuperar_configuracion` hecha después; no toca el almacén). Consola: aviso en la ficha del nuevo (el viejo de su mismo nombre; si no, un enlace para elegir cualquiera sin contacto), diálogo con la clave y «Quitar de la consola» al terminar o desde la ficha del viejo; simulador con la orden y la ruta. Pruebas: 4 del agente (`sustituir_v2`), 1 del servidor (los rechazos de la ruta) y vectores de la consola (`vectores-084.ts`).
+
+**Sin probar:** la recuperación contra un agente y un servidor de verdad (ni el e2e de la consola: no lo corrí) y el camino feliz de la ruta del servidor (la prueba solo cubre los rechazos: poner una orden en «hecha» pide la firma del agente). **Dudoso:** la ruta se fía del tipo y el estado de la orden (el cuerpo va sellado): un administrador podría quitar un equipo sin contacto tras una `recuperar_configuracion` de **otro** equipo hecha en el nuevo; solo lo quita de la lista (no toca el equipo ni sus copias) y queda en la auditoría.
+
+**Visto de paso:** un antivirus con revisión de HTTPS (ESET «SSL Filter») hace que `vincular` diga «el certificado del servidor cambió en mitad de la vinculación» con una consola en el 443: correcto, pero el mensaje podría nombrar al emisor del certificado que llega para que se reconozca el antivirus. Pendiente para la 0.8.4: vigilancia de inactividad en las copias (20 h colgadas sin decir nada), plazo para la instantánea de Windows.
 
 ## 2026-11-02 · `ia/083-pulido` · Versión 0.8.3: unión de las cinco ramas, revisión general y publicación
 

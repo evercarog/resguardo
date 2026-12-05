@@ -1094,6 +1094,24 @@ const rutas: Ruta[] = [
     },
   ],
   [
+    // 16ab: quitar de la consola un equipo sustituido (como el servidor: sin contacto y con
+    // `recuperar_configuracion` hecha en el nuevo). Solo lo borra aquí.
+    "POST",
+    new RegExp(`^${C}/equipos/([^/]+)/sustituido$`),
+    (ctx, [c, e]) => {
+      const { cuenta } = miembro(ctx, c, "administrador");
+      const viejo = equipoDe(c, e);
+      const nuevoId = String((ctx.cuerpo as { sustituido_por?: string } | undefined)?.sustituido_por ?? "");
+      if (viejo.conectado) throw err(409, "conflicto", "Ese equipo está conectado: no se ha sustituido.");
+      const nuevo = equipoDe(c, nuevoId);
+      if (!estado.ordenes.some((o) => o.equipo === nuevo.id && o.tipo === "recuperar_configuracion" && o.estado === "hecha"))
+        throw err(409, "conflicto", "El otro equipo aún no ha recuperado su configuración: hazlo antes de quitarlo.");
+      estado.equipos.splice(estado.equipos.indexOf(viejo), 1);
+      auditar(c, cuenta.id, "quitar_equipo_sustituido", viejo.nombre, { sustituido_por: nuevo.id });
+      return undefined;
+    },
+  ],
+  [
     "POST",
     new RegExp(`^${C}/equipos/([^/]+)/atencion$`),
     (ctx, [c, e]) => {

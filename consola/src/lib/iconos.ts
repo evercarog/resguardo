@@ -114,6 +114,7 @@ const ORDEN: Record<string, Icono> = {
   comentario_version: MessageSquare,
   bases_sqlserver: Database,
   nombre_copia: Pencil,
+  recuperar_configuracion: History,
   vista_exclusiones: Eye,
   conservar_version: Pin,
 };

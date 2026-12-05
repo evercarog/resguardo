@@ -1311,6 +1311,13 @@ fn ejecutar(v: &mut Vinculo, o: &orden_v2::OrdenV2, repo: Option<&str>, orden_id
             let _ = g::subir_config(v);
             Ok(hecha(m))
         }
+        // 16ab (docs/sustituir-equipo.md): la configuración de un equipo anterior (el mismo, que
+        // perdió su vínculo). Se avisa a todas sus consolas.
+        "recuperar_configuracion" => {
+            let m = crate::sustituir_v2::recuperar_configuracion(v, c)?;
+            crate::bitacora::aviso("cambio_inusual", &format!("Este equipo recuperó la configuración de un equipo anterior: {m}"));
+            Ok(hecha(m))
+        }
         // v1.56: olvidar un destino que ya no usa nada (nunca borra lo que hay en él).
         "quitar_destino" => {
             let m = g::quitar_destino(v, c)?;

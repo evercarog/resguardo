@@ -1,6 +1,6 @@
 # Un equipo que perdió su vínculo: «Este equipo sustituye a…»
 
-Propuesta para la 0.8.4 (pendiente del visto bueno del responsable). Tarea 16ab de [plan-mejoras.md](plan-mejoras.md).
+Propuesta para la 0.8.4, aprobada por el responsable el 2026-12-05 y hecha en la rama `ia/084-vinculo-duradero` (lo que cambió al hacerla, en el §8). Tarea 16ab de [plan-mejoras.md](plan-mejoras.md).
 
 ## 1. El caso
 
@@ -83,3 +83,14 @@ La configuración llega a todas con la siguiente subida (`config_pendiente`). El
 ## 7. Mientras tanto (equipos ya afectados)
 
 Las copias siguen funcionando. Las verificaciones fallan si hay bloqueos antiguos, porque «Desbloquear» necesita que la consola conozca el repositorio. No tocar `agent.json` a mano ni crear repositorios desde la consola. Con la 0.8.4 instalada, se recupera con un clic.
+
+## 8. Lo que cambió al hacerla
+
+- **Sin espera** y solo para administradores, como se propuso.
+- **A quién se propone.** El aviso sale solo cuando hay un equipo sin contacto con el mismo nombre. Si no lo hay, un enlace discreto en la ficha («¿sustituye a un equipo anterior…?») deja elegir cualquiera sin contacto que tuviera repositorios.
+- **Solo destinos de carpeta y de servidor de copias** (`local` y `rest`). En una nube o en S3/B2 faltan datos que solo estaban en el vínculo: ese repositorio queda fuera, con el motivo, y se vuelve a poner desde la consola.
+- **Carpeta propia.** Si la carpeta del repositorio en su destino no es su id (renombrada con «Ordenar nombres de carpeta», o adoptada), el documento lleva ahora `repositorios[].ruta`. En uno anterior, el equipo la deduce de su propia ubicación dentro de ese mismo destino.
+- **Las copias derivadas** siguen haciéndose (son tareas del equipo), pero no se recuperan en la configuración. El resultado lo dice.
+- **Quitar el viejo.** Hoy no había forma de quitar de la consola un equipo dado de alta que ya no contesta («Dar de baja» es una orden que nunca le llegaría). Ruta nueva `POST …/equipos/{e}/sustituido`: el servidor la acepta si el viejo no está conectado y el nuevo tiene una orden `recuperar_configuracion` hecha después del último contacto del viejo. Cancela sus órdenes sin aplicar y no le pide nada al almacén. Se ofrece al terminar de recuperar y en la ficha del viejo cuando el equipo conectado de su mismo nombre ya tiene repositorios.
+- **No hecho:** marcar el viejo como «Sustituido por…» en las demás consolas. Allí sale el mismo aviso en la ficha del viejo, en cuanto el nuevo se conecte a esa consola.
+
