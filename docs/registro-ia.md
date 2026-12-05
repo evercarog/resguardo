@@ -2,6 +2,18 @@
 
 Cada sesión de un asistente de IA añade una entrada **al principio** (la más reciente arriba). Ver `AGENTS.md`.
 
+## 2026-12-05 · `ia/084-vinculo-duradero` · El vínculo con las consolas sobrevive a un reinicio forzado
+
+Claude Code (Opus). Pedido: averiguar por qué un equipo de un cliente salía «desconectado» y con copias fallidas, y arreglarlo en el agente.
+
+**Causa (equipo real):** una máquina virtual se reinició a la fuerza justo cuando el agente guardaba `privado/servidor.bin`; el archivo quedó con su tamaño y todo a cero (sin `fsync`, el sistema de archivos tenía el tamaño pero no los datos). `cargar()` fallaba en silencio: el equipo creía no tener consolas y seguía copiando (de `agent.json` y `secrets.bin`) sin informar a nadie.
+
+**Cambiado** (`servidor_v2.rs`): `guardar` escribe el temporal con `sync_all` antes de renombrarlo y deja una copia `servidor.bin.anterior` del último bueno; `cargar` usa esa copia si el principal no se lee y anota en el registro por qué (una vez por motivo: «está vacío (N bytes a cero)…», «no se puede descifrar», «está dañado»); `empezar_de_cero` también quita la copia. Prueba nueva `un_vinculo_ilegible_dice_por_que`.
+
+**Comprobado:** `cargo fmt`, `clippy -p resguardo-agente -D warnings`, `cargo test -p resguardo-agente` (493 bien; fallan las 4 de restaurar de siempre en este equipo: Windows no deja restaurar la fecha de `C:\Users` sin administrador, igual en `main`). **Sin probar:** un corte de luz real, y la consola y el servidor completos (no se tocaron).
+
+**Visto de paso:** un antivirus con revisión de HTTPS (ESET «SSL Filter») hace que `vincular` diga «el certificado del servidor cambió en mitad de la vinculación» con una consola en el 443: correcto, pero el mensaje podría nombrar al emisor del certificado que llega para que se reconozca el antivirus. Pendiente para la 0.8.4: «este equipo sustituye a…», vigilancia de inactividad en las copias (20 h colgadas sin decir nada), plazo para la instantánea de Windows.
+
 ## 2026-11-02 · `ia/083-pulido` · Versión 0.8.3: unión de las cinco ramas, revisión general y publicación
 
 Claude Code (Opus), en autónomo. Pedido: «Haz un análisis general de la app y saca una nueva versión… trabaja autónomamente hasta que publiques» (con el visto bueno para subir la versión; firma y `gh release create`, el responsable).
