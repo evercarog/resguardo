@@ -502,6 +502,8 @@ export const cancelarOrden = (c: string, o: string) => pedir<void>("POST", `${cl
 // ---------------------------------------------------------------------------
 
 export const configEquipo = (c: string, e: string) => pedir<T.ConfigCifrada>("GET", `${cli(c)}/equipos/${enc(e)}/config`);
+/** 16ab: quitar de la consola un equipo sustituido (el nuevo ya recuperó su configuración). Un servidor anterior da 404. */
+export const quitarSustituido = (c: string, e: string, sustituidoPor: string) => pedir<void>("POST", `${cli(c)}/equipos/${enc(e)}/sustituido`, { sustituido_por: sustituidoPor });
 export const resumen = (c: string) => pedir<T.Resumen>("GET", `${cli(c)}/resumen`);
 /** El último informe de cada equipo del cliente (v1.8; los equipos sin informe no salen). */
 /** v1.25: lo que está en marcha ahora en los equipos del cliente (no cuenta como «cargar»). */

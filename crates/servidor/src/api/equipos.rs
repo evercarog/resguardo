@@ -514,3 +514,50 @@ mod pruebas {
         assert!(normalizar_etiquetas(&once).is_err());
     }
 }
+
+#[derive(Deserialize)]
+pub struct QuitarSustituido {
+    pub sustituido_por: String,
+}
+
+/// 16ab (docs/sustituir-equipo.md): quitar de la consola un equipo **sustituido**: el mismo
+/// equipo perdió su vínculo, se volvió a vincular y el nuevo recuperó su configuración. Solo si
+/// el viejo no está conectado y el nuevo (del mismo cliente) tiene una orden
+/// `recuperar_configuracion` hecha después del último contacto del viejo (el servidor ve el tipo
+/// y el estado; el cuerpo va sellado). Solo lo borra aquí: no le manda nada a ningún equipo ni
+/// al almacén (su usuario lo usa ahora el nuevo). Sus órdenes sin aplicar se cancelan.
+pub async fn quitar_sustituido(State(st): State<St>, u: Usuario, Path((c, e)): Path<(String, String)>, Json(p): Json<QuitarSustituido>) -> Res<StatusCode> {
+    let (ctx, _) = u.miembro(&st, &c, Rol::Administrador).await?;
+    if p.sustituido_por == e {
+        return Err(ErrorApi::datos("Di qué otro equipo lo sustituye."));
+    }
+    if st.conectado(&e) {
+        return Err(ErrorApi::conflicto("Ese equipo está conectado: no se ha sustituido."));
+    }
+    let actor = format!("cuenta:{}", u.0.cuenta.correo);
+    let (e2, nuevo) = (e.clone(), p.sustituido_por.clone());
+    st.db(move |db| {
+        let Some(viejo) = db.equipo(&ctx, &e2)? else { return Ok(Err(ErrorApi::no_existe())) };
+        if db.equipo(&ctx, &nuevo)?.is_none_or(|n| !n.confirmado) {
+            return Ok(Err(ErrorApi::datos("El equipo que lo sustituye no está en este cliente.")));
+        }
+        let desde = viejo.ultimo_contacto.unwrap_or(0);
+        let recuperada = db.ordenes_equipo(&ctx, &nuevo, 200)?.iter().any(|o| o.tipo == "recuperar_configuracion" && o.estado == "hecha" && o.emitida >= desde);
+        if !recuperada {
+            return Ok(Err(ErrorApi::conflicto("El otro equipo aún no ha recuperado su configuración: hazlo antes de quitarlo.")));
+        }
+        let t = ahora();
+        for o in db.ordenes_equipo(&ctx, &e2, 500)? {
+            if ["pendiente", "entregada", "en_marcha"].contains(&o.estado.as_str()) {
+                db.cancelar_orden(&ctx, &o.id, &actor, t)?;
+            }
+        }
+        db.borrar_equipo(&ctx, &e2)?;
+        db.desindexar_equipo(&e2)?;
+        db.auditar(&ctx, &actor, "quitar_equipo_sustituido", &e2, &json!({ "nombre": viejo.nombre, "sustituido_por": nuevo }).to_string())?;
+        Ok(Ok(()))
+    })
+    .await??;
+    st.vivo.avisar(&c, crate::vivo::Cambio::Equipo(&e));
+    Ok(StatusCode::NO_CONTENT)
+}

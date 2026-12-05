@@ -648,11 +648,24 @@ pub struct Config {
     datos_cliente: Option<Value>,
 }
 
+/// Subidas de configuración por equipo y hora. El e2e da muchas órdenes seguidas a un mismo
+/// equipo y rozaba las 120 (114–120 según la vuelta: a veces fallaba sin motivo); solo en una
+/// compilación de desarrollo, `RESGUARDO_PRUEBA_LIMITE_CONFIG` lo sube. La de publicación ni la lee.
+fn limite_config() -> u32 {
+    const LIMITE: u32 = 120;
+    if cfg!(debug_assertions) {
+        if let Some(n) = std::env::var("RESGUARDO_PRUEBA_LIMITE_CONFIG").ok().and_then(|v| v.trim().parse::<u32>().ok()) {
+            return n.max(LIMITE);
+        }
+    }
+    LIMITE
+}
+
 async fn registrar_config(st: &St, a: &Agente, c: Config) -> Res<()> {
     if c.cifrado.len() > 2 * 1024 * 1024 || c.resumen.to_string().len() > 64 * 1024 || B64.decode(&c.cifrado).is_err() {
         return Err(ErrorApi::datos("Configuración no válida o demasiado grande."));
     }
-    if !st.limites.intento(&format!("config:{}", a.equipo), 120, Duration::from_secs(3600)) {
+    if !st.limites.intento(&format!("config:{}", a.equipo), limite_config(), Duration::from_secs(3600)) {
         return Err(ErrorApi::demasiados());
     }
     let (ctx, equipo) = (a.ctx.clone(), a.equipo.clone());

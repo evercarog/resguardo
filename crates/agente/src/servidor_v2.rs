@@ -160,9 +160,48 @@ fn ruta() -> std::path::PathBuf {
     crate::agent::private_dir().join(ARCHIVO)
 }
 
+/// La copia del último vínculo bueno: la que había antes de cada `guardar`.
+fn ruta_anterior() -> std::path::PathBuf {
+    crate::agent::private_dir().join(format!("{ARCHIVO}.anterior"))
+}
+
+/// Lee un vínculo guardado: `Ok(None)` si no existe; `Err` con el motivo si existe y no se puede leer.
+fn leer(ruta: &std::path::Path) -> Result<Option<Vinculo>, String> {
+    let enc = match std::fs::read(ruta) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(format!("no se pudo leer: {e}")),
+    };
+    // Un reinicio forzado justo después de escribirlo puede dejar el tamaño con todo a cero
+    // (Windows aún no había pasado los datos al disco): visto en un equipo real.
+    if enc.iter().all(|&b| b == 0) {
+        return Err(format!("está vacío ({} bytes a cero): se cortó la luz o se reinició a la fuerza al guardarlo", enc.len()));
+    }
+    let claro = crate::platform::unprotect(&enc).map_err(|e| format!("no se puede descifrar: {e}"))?;
+    serde_json::from_slice(&claro).map(Some).map_err(|e| format!("está dañado: {e}"))
+}
+
+/// El vínculo del equipo. Si el archivo está dañado, el último bueno (`servidor.bin.anterior`),
+/// y se anota por qué (una vez por motivo): antes, un vínculo ilegible dejaba al equipo sin
+/// consolas sin decir nada.
 pub fn cargar() -> Option<Vinculo> {
-    let enc = std::fs::read(ruta()).ok()?;
-    serde_json::from_slice(&crate::platform::unprotect(&enc).ok()?).ok()
+    match leer(&ruta()) {
+        Ok(v) => v,
+        Err(motivo) => {
+            let anterior = leer(&ruta_anterior());
+            static AVISADO: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+            let mut a = AVISADO.lock().unwrap_or_else(|e| e.into_inner());
+            if *a != motivo {
+                *a = motivo.clone();
+                let que = match &anterior {
+                    Ok(Some(_)) => "se usa la copia anterior (servidor.bin.anterior)",
+                    _ => "no hay una copia anterior buena: el equipo no puede hablar con sus consolas hasta volver a vincularlo",
+                };
+                crate::agent::log(&format!("ERROR: el vínculo con las consolas (servidor.bin) {motivo}; {que}."));
+            }
+            anterior.ok().flatten()
+        }
+    }
 }
 
 /// Cuándo se escribió el vínculo por última vez (para ver si lo cambió otro proceso).
@@ -193,7 +232,17 @@ pub fn guardar(v: &Vinculo) -> Result<(), String> {
     // servidor y el segundo intento del instalador gastaba el código otra vez («no válido»).
     let tmp = crate::agent::private_dir().join(format!("{ARCHIVO}.{}.tmp", std::process::id()));
     let _ = std::fs::remove_file(&tmp);
-    std::fs::write(&tmp, enc).map_err(|e| e.to_string())?;
+    {
+        // Al disco antes de renombrar: sin esto, un reinicio forzado justo después dejaba el
+        // archivo con su tamaño y todo a cero, y el equipo perdía sus consolas.
+        use std::io::Write;
+        let mut f = std::fs::File::create(&tmp).map_err(|e| e.to_string())?;
+        f.write_all(&enc).and_then(|_| f.sync_all()).map_err(|e| e.to_string())?;
+    }
+    // El que hay ahora, si es bueno, queda como copia anterior (para `cargar` si el nuevo se daña).
+    if matches!(leer(&ruta()), Ok(Some(_))) {
+        let _ = std::fs::copy(ruta(), ruta_anterior()).and_then(|_| std::fs::File::open(ruta_anterior())?.sync_all());
+    }
     // Windows puede negar el cambio un instante si otro proceso lee el archivo: unos reintentos.
     let mut intento = 0;
     loop {
@@ -574,6 +623,8 @@ pub fn empezar_de_cero() -> Result<(), String> {
     let Some(mut v) = cargar() else { return Ok(()) };
     crate::gestion_v2::dejar_todo(&mut v);
     std::fs::remove_file(ruta()).map_err(|e| format!("No se pudo borrar el vínculo anterior: {e}"))?;
+    // Y su copia, para que `cargar` no lo recupere.
+    let _ = std::fs::remove_file(ruta_anterior());
     crate::agent::log("Empezar de cero: el equipo olvida su servidor, su clave de administración y las copias que este gestionaba.");
     Ok(())
 }
@@ -1258,6 +1309,13 @@ fn ejecutar(v: &mut Vinculo, o: &orden_v2::OrdenV2, repo: Option<&str>, orden_id
         "nombre_copia" => {
             let m = g::nombre_copia(v, c)?;
             let _ = g::subir_config(v);
+            Ok(hecha(m))
+        }
+        // 16ab (docs/sustituir-equipo.md): la configuración de un equipo anterior (el mismo, que
+        // perdió su vínculo). Se avisa a todas sus consolas.
+        "recuperar_configuracion" => {
+            let m = crate::sustituir_v2::recuperar_configuracion(v, c)?;
+            crate::bitacora::aviso("cambio_inusual", &format!("Este equipo recuperó la configuración de un equipo anterior: {m}"));
             Ok(hecha(m))
         }
         // v1.56: olvidar un destino que ya no usa nada (nunca borra lo que hay en él).
@@ -2395,6 +2453,24 @@ fn hilo_enlace(id: &str) {
 mod tests {
     use super::*;
     use resguardo_protocolo::orden_v2::{Autorizacion, OrdenV2};
+
+    /// Un vínculo que no se puede leer dice por qué (antes, el equipo se quedaba sin consolas en silencio).
+    #[test]
+    fn un_vinculo_ilegible_dice_por_que() {
+        let dir = std::env::temp_dir().join(format!("resguardo-vinculo-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("servidor.bin");
+        assert!(matches!(leer(&p), Ok(None)), "sin archivo: sin vínculo, sin error");
+        // Lo que dejó un reinicio forzado en un equipo real: el tamaño, todo a cero.
+        std::fs::write(&p, vec![0u8; 12678]).unwrap();
+        assert!(leer(&p).unwrap_err().contains("12678 bytes a cero"));
+        std::fs::write(&p, b"basura").unwrap();
+        assert!(leer(&p).is_err());
+        let v = Vinculo { modo: "gestionado".into(), secreto: "s".into(), ..Default::default() };
+        std::fs::write(&p, crate::platform::protect(&serde_json::to_vec(&v).unwrap()).unwrap()).unwrap();
+        assert_eq!(leer(&p).unwrap().unwrap().secreto, "s");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// Solo un vínculo a medias (unido, sin el alta) se sustituye al volver a vincular este servidor.
     #[test]

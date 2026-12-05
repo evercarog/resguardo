@@ -1090,6 +1090,24 @@ async function ejecutar(e: EquipoMock, o: OrdenMock, plana: OrdenPlana) {
       ];
       return resultado(e, o, "hecha", "La instancia tiene 3 bases de usuario.", JSON.stringify({ sellado: detallePara(plana, { bases }) }));
     }
+    case "recuperar_configuracion": {
+      // 16ab: la configuración de un equipo anterior (el mismo, que perdió su vínculo). Como el
+      // agente: se abre con la K_cfg de este equipo, el id del viejo y su seq; solo sin repositorios.
+      if (!e.resumen?.admite?.includes("recuperar_configuracion")) return resultado(e, o, "rechazada", "Este agente aún no admite esta orden: actualízalo.");
+      if (e.resumen.repositorios?.length || configActual(e).copias.length) return resultado(e, o, "fallida", "Este equipo ya tiene repositorios o copias en la consola: solo se recupera en un equipo sin ninguno.");
+      if (!e.kcfg) return resultado(e, o, "fallida", "Este equipo aún no tiene la clave del cliente: dalo de alta antes.");
+      let doc: T.Configuracion;
+      try {
+        doc = descifrarConfig<T.Configuracion>(e.kcfg, String(c.equipo ?? ""), Number(c.seq), deB64(String(c.cifrado ?? "")));
+      } catch {
+        return resultado(e, o, "fallida", "La configuración no se abre con la clave de este cliente: ¿es de otro cliente o de otro equipo?");
+      }
+      e.resumen = resumenDe(e, doc);
+      guardarConfig(e, doc, plana.seq);
+      const n = doc.repositorios.length;
+      const k = doc.copias.length;
+      return resultado(e, o, "hecha", `Recuperados ${n === 1 ? "1 repositorio" : `${n} repositorios`} y ${k === 1 ? "1 copia" : `${k} copias`}.`);
+    }
     case "nombre_copia": {
       // 0.8.1 (15t): el nombre de una copia o de una copia derivada (clave de administración, sin espera).
       if (!e.resumen?.admite?.includes("nombre_copia")) return resultado(e, o, "rechazada", "Este agente aún no admite esta orden: actualízalo.");
