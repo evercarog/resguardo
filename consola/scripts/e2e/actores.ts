@@ -54,7 +54,9 @@ export class Servidor {
   }
   async arrancar() {
     this.proceso = new Proceso(this.nombre, this.binario, ["--datos", this.datos, "--escuchar", `127.0.0.1:${this.puerto}`], {
-      env: { RESGUARDO_PRUEBA_SIN_ESPERA: "1", RESGUARDO_LLAVES_PRUEBAS: LLAVE_PRUEBAS_PUB },
+      // El escenario da muchas órdenes seguidas a B y rozaba el límite de 120 subidas de
+      // configuración por hora (solo vale en una compilación de desarrollo del servidor).
+      env: { RESGUARDO_PRUEBA_SIN_ESPERA: "1", RESGUARDO_LLAVES_PRUEBAS: LLAVE_PRUEBAS_PUB, RESGUARDO_PRUEBA_LIMITE_CONFIG: "480" },
       registro: this.registro,
     });
     await esperar(`que ${this.nombre} escuche en ${this.puerto}`, async () => {
