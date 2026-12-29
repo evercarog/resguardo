@@ -2,6 +2,20 @@
 
 Cada sesión de un asistente de IA añade una entrada **al principio** (la más reciente arriba). Ver `AGENTS.md`.
 
+## 2026-12-29 · `ia/084-version` · Versión 0.8.4: unión, prueba de punta a punta de «Este equipo sustituye a…» y avisos nuevos
+
+Claude Code (Opus y Fable). Pedido: preparar la 0.8.4 para arreglar un equipo real que, tras perder su vínculo y volver a vincularse, sale dos veces en su consola (la ficha vieja «sin contacto» con sus copias y la nueva «sin copias»); el equipo sigue copiando, pero sus verificaciones fallan por bloqueos antiguos que desde la consola no se pueden quitar.
+
+**Unido** (`--no-ff`): `ia/084-vinculo-duradero`, `ia/deps-avisos` y `ia/publicar-rutas`. Versión 0.8.4 en el agente y el servidor; contrato numerado **v1.102** (`recuperar_configuracion` y `POST …/equipos/{e}/sustituido`).
+
+**Prueba nueva en el e2e, paso 7b** (lo que quedó «sin probar» el 2026-12-05): un equipo D con un repositorio en el almacén y dos copias; se ponen a cero `servidor.bin` y `servidor.bin.anterior` (el caso real), se vuelve a vincular y entra como equipo nuevo; la consola lo propone (`propuesto`), quitar el viejo antes de recuperar da 409, `recuperar_configuracion` con el documento cifrado del viejo contesta «Recuperados 1 repositorio y 2 copias», `agent.json` queda con el mismo repositorio y las mismas copias (sin duplicar), la copia siguiente va al mismo repositorio (una versión más, contadas con restic), «Quitar bloqueos antiguos» y «Verificar ahora» funcionan, otra `config` no duplica y, tras quitar el viejo (`…/sustituido`), el nuevo sigue copiando con el mismo usuario del almacén.
+
+**Avisos de seguridad nuevos** (publicados después del 2026-12-05, `cargo deny check` fallaba otra vez): `serde_json` 1.0.157 (RUSTSEC-2026-0649), `lettre` 0.11.27 (RUSTSEC-2026-0665 a 0669), `tao` 0.37.3 (0717), `zbus` 5.19.2 (0724) y `serde` 1.0.230 con `field-offset` 0.3.8 (versiones retiradas). Todo con `cargo update -p …`, sin cambios de código.
+
+**CodeQL** marcaba como críticas una clave y un nonce fijos en una prueba de `sustituir_v2.rs` (`[7u8; 32]`, `[1u8; 24]`): ahora se generan al azar en la prueba. No era un fallo real.
+
+**Comprobado:** `cargo fmt`, `clippy -D warnings`, `cargo deny check`, `cargo test --workspace --no-fail-fast` (todo bien salvo las 4 del agente que restauran sin administrador en este PC, entrada del 2026-11-02), consola (`check`, `build`, `test:vectores`), `test:sin-referencias` y el e2e completo en Windows con el paso 7b. **Sin probar:** la recuperación en el equipo real (será el primero), con sus repositorios de carpeta renombrada si los hay, y los instaladores de esta versión. **Sigue pendiente de 16ab:** vigilancia de inactividad en las copias, plazo de la instantánea de Windows y el mensaje de `vincular` con un antivirus que revisa el HTTPS.
+
 ## 2026-12-05 · `ia/084-vinculo-duradero` · El vínculo con las consolas sobrevive a un reinicio forzado, y «Este equipo sustituye a…»
 
 Claude Code (Opus). Pedido: averiguar por qué un equipo de un cliente salía «desconectado» y con copias fallidas, y arreglarlo en el agente.

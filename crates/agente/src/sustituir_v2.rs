@@ -207,6 +207,7 @@ pub fn recuperar_configuracion(v: &mut Vinculo, c: &Value) -> Result<String, Str
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crypto_box::aead::{rand_core::RngCore, OsRng};
 
     fn repo(id: &str, location: &str) -> Local {
         Local { id: id.into(), location: location.into(), rest_username: Some("u-viejo".into()), cacert: Some("ca.pem".into()) }
@@ -282,8 +283,11 @@ mod tests {
 
     #[test]
     fn no_abre_lo_de_otro_equipo_ni_con_otra_clave() {
-        let k = [7u8; 32];
-        let cifrado = resguardo_protocolo::simetrico::cifrar_config(&k, "viejo", 3, b"{}", &[1u8; 24]);
+        // Al azar, como los de verdad (y para que CodeQL no los tome por claves escritas en el código).
+        let (mut k, mut nonce) = ([0u8; 32], [0u8; 24]);
+        OsRng.fill_bytes(&mut k);
+        OsRng.fill_bytes(&mut nonce);
+        let cifrado = resguardo_protocolo::simetrico::cifrar_config(&k, "viejo", 3, b"{}", &nonce);
         let mut v = Vinculo { equipo_id: "nuevo".into(), k_cfg: Some(B64.encode(k)), ..Default::default() };
         let orden = |equipo: &str, seq: u64| json!({ "equipo": equipo, "seq": seq, "cifrado": B64.encode(&cifrado) });
         assert!(recuperar_configuracion(&mut v, &orden("otro", 3)).unwrap_err().contains("no se abre"));
