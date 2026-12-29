@@ -2,6 +2,53 @@
 
 Cada sesión de un asistente de IA añade una entrada **al principio** (la más reciente arriba). Ver `AGENTS.md`.
 
+## 2026-12-29 · `ia/084-version` · Versión 0.8.4: unión, prueba de punta a punta de «Este equipo sustituye a…» y avisos nuevos
+
+Claude Code (Opus y Fable). Pedido: preparar la 0.8.4 para arreglar un equipo real que, tras perder su vínculo y volver a vincularse, sale dos veces en su consola (la ficha vieja «sin contacto» con sus copias y la nueva «sin copias»); el equipo sigue copiando, pero sus verificaciones fallan por bloqueos antiguos que desde la consola no se pueden quitar.
+
+**Unido** (`--no-ff`): `ia/084-vinculo-duradero`, `ia/deps-avisos` y `ia/publicar-rutas`. Versión 0.8.4 en el agente y el servidor; contrato numerado **v1.102** (`recuperar_configuracion` y `POST …/equipos/{e}/sustituido`).
+
+**Prueba nueva en el e2e, paso 7b** (lo que quedó «sin probar» el 2026-12-05): un equipo D con un repositorio en el almacén y dos copias; se ponen a cero `servidor.bin` y `servidor.bin.anterior` (el caso real), se vuelve a vincular y entra como equipo nuevo; la consola lo propone (`propuesto`), quitar el viejo antes de recuperar da 409, `recuperar_configuracion` con el documento cifrado del viejo contesta «Recuperados 1 repositorio y 2 copias», `agent.json` queda con el mismo repositorio y las mismas copias (sin duplicar), la copia siguiente va al mismo repositorio (una versión más, contadas con restic), «Quitar bloqueos antiguos» y «Verificar ahora» funcionan, otra `config` no duplica y, tras quitar el viejo (`…/sustituido`), el nuevo sigue copiando con el mismo usuario del almacén.
+
+**Avisos de seguridad nuevos** (publicados después del 2026-12-05, `cargo deny check` fallaba otra vez): `serde_json` 1.0.157 (RUSTSEC-2026-0649), `lettre` 0.11.27 (RUSTSEC-2026-0665 a 0669), `tao` 0.37.3 (0717), `zbus` 5.19.2 (0724) y `serde` 1.0.230 con `field-offset` 0.3.8 (versiones retiradas). Todo con `cargo update -p …`, sin cambios de código.
+
+**CodeQL** marcaba como críticas una clave y un nonce fijos en una prueba de `sustituir_v2.rs` (`[7u8; 32]`, `[1u8; 24]`): ahora se generan al azar en la prueba. No era un fallo real.
+
+**Comprobado:** `cargo fmt`, `clippy -D warnings`, `cargo deny check`, `cargo test --workspace --no-fail-fast` (todo bien salvo las 4 del agente que restauran sin administrador en este PC, entrada del 2026-11-02), consola (`check`, `build`, `test:vectores`), `test:sin-referencias` y el e2e completo en Windows con el paso 7b. **Sin probar:** la recuperación en el equipo real (será el primero), con sus repositorios de carpeta renombrada si los hay, y los instaladores de esta versión. **Sigue pendiente de 16ab:** vigilancia de inactividad en las copias, plazo de la instantánea de Windows y el mensaje de `vincular` con un antivirus que revisa el HTTPS.
+
+## 2026-12-05 · `ia/084-vinculo-duradero` · El vínculo con las consolas sobrevive a un reinicio forzado, y «Este equipo sustituye a…»
+
+Claude Code (Opus). Pedido: averiguar por qué un equipo de un cliente salía «desconectado» y con copias fallidas, y arreglarlo en el agente.
+
+**Causa (equipo real):** una máquina virtual se reinició a la fuerza justo cuando el agente guardaba `privado/servidor.bin`; el archivo quedó con su tamaño y todo a cero (sin `fsync`, el sistema de archivos tenía el tamaño pero no los datos). `cargar()` fallaba en silencio: el equipo creía no tener consolas y seguía copiando (de `agent.json` y `secrets.bin`) sin informar a nadie.
+
+**Cambiado** (`servidor_v2.rs`): `guardar` escribe el temporal con `sync_all` antes de renombrarlo y deja una copia `servidor.bin.anterior` del último bueno; `cargar` usa esa copia si el principal no se lee y anota en el registro por qué (una vez por motivo: «está vacío (N bytes a cero)…», «no se puede descifrar», «está dañado»); `empezar_de_cero` también quita la copia. Prueba nueva `un_vinculo_ilegible_dice_por_que`.
+
+**Comprobado:** `cargo fmt`, `clippy -p resguardo-agente -D warnings`, `cargo test -p resguardo-agente` (493 bien; fallan las 4 de restaurar de siempre en este equipo: Windows no deja restaurar la fecha de `C:\Users` sin administrador, igual en `main`). **Sin probar:** un corte de luz real, y la consola y el servidor completos (no se tocaron).
+
+**Después, con el visto bueno del responsable: «Este equipo sustituye a…»** ([sustituir-equipo.md](sustituir-equipo.md), 16ab). Agente: orden `recuperar_configuracion { equipo, seq, cifrado }` (`sustituir_v2.rs`, clave de administración, solo administradores, sin espera; `admite: "recuperar_configuracion"`): abre con su `K_cfg` el documento cifrado del equipo viejo y recupera solo los repositorios que ya tiene en `agent.json` con el mismo id y ubicación y con su contraseña en `secrets.bin`, en destinos `local` y `rest`; aplica sus copias con los mismos ids (sustituyen a las de `agent.json`). El documento lleva ahora `repositorios[].ruta` si la carpeta no es el id. Servidor: `POST …/equipos/{e}/sustituido` para quitar el viejo (sin contacto, y solo si el nuevo tiene una `recuperar_configuracion` hecha después; no toca el almacén). Consola: aviso en la ficha del nuevo (el viejo de su mismo nombre; si no, un enlace para elegir cualquiera sin contacto), diálogo con la clave y «Quitar de la consola» al terminar o desde la ficha del viejo; simulador con la orden y la ruta. Pruebas: 4 del agente (`sustituir_v2`), 1 del servidor (los rechazos de la ruta) y vectores de la consola (`vectores-084.ts`).
+
+**Sin probar:** la recuperación contra un agente y un servidor de verdad (el e2e de la consola no la usa) y el camino feliz de la ruta del servidor (la prueba solo cubre los rechazos: poner una orden en «hecha» pide la firma del agente). **Dudoso:** la ruta se fía del tipo y el estado de la orden (el cuerpo va sellado): un administrador podría quitar un equipo sin contacto tras una `recuperar_configuracion` de **otro** equipo hecha en el nuevo; solo lo quita de la lista (no toca el equipo ni sus copias) y queda en la auditoría.
+
+**El e2e de la consola** (pasado después): en `main` sale entero; en la rama, una vez se paró en el paso 6c («Plazo agotado esperando que termine la copia de B»). Causa: el servidor admite 120 subidas de configuración por equipo y hora, y el escenario da tantas órdenes seguidas a B que llega al 6c con entre 114 y 120 según la vuelta (`main` 115; la que falló, 117 y 3 rechazadas, «Límite de intentos superado… POST /api/agente/config»). Con un registro temporal en cada subida y en cada guardado del vínculo se comprobó que no venía del guardado nuevo (ni un reintento del cambio de nombre en toda la vuelta). Arreglo: `RESGUARDO_PRUEBA_LIMITE_CONFIG` (solo en una compilación de desarrollo del servidor; la de publicación ni la lee, y nunca baja de 120), puesto a 480 en los servidores del e2e (`actores.ts`). Para correrlo en este PC hace falta `RESGUARDO_E2E_TMP` fuera de `C:\Users` (el paso 4c restaura con fechas y Windows lo niega sin administrador, como las 4 pruebas del agente).
+
+**Visto de paso:** un antivirus con revisión de HTTPS (ESET «SSL Filter») hace que `vincular` diga «el certificado del servidor cambió en mitad de la vinculación» con una consola en el 443: correcto, pero el mensaje podría nombrar al emisor del certificado que llega para que se reconozca el antivirus. Pendiente para la 0.8.4: vigilancia de inactividad en las copias (20 h colgadas sin decir nada), plazo para la instantánea de Windows.
+
+## 2026-12-05 · `ia/deps-avisos` · Avisos de seguridad nuevos de cargo-deny
+
+Claude Code (Opus). Pedido: arreglar el trabajo de cargo-deny del CI, que falla en el PR de `ia/084-vinculo-duradero` por avisos de RustSec publicados después del último CI de `main` (2026-11-03). La rama no cambiaba dependencias.
+
+- **`lettre` 0.11.23 → 0.11.25** (RUSTSEC-2026-0560, 0561 y 0562: STARTTLS, falta de dot-stuffing y pánico con un EHLO en blanco, en el correo de los avisos). `cargo update`, sin cambios de código.
+- **`rusqlite` 0.37 → 0.43** (`libsqlite3-sys` 0.40, SQLite ≥ 3.54; RUSTSEC-2026-0459: SQLite antes de 3.54 puede devolver memoria sin iniciar al abrir una base con un `-wal` de otro tamaño de página). El servidor compila sin cambios.
+- **`chrono` sin mantener** (RUSTSEC-2026-0543): no hay versión segura ni se conoce ningún fallo. Queda como excepción justificada en `deny.toml`; cambiarlo por `jiff` o `time` toca las fechas del contrato y los vectores, así que va en su propia tarea.
+- Con la base de avisos de hoy salieron además: **`url` 2.5.9** (RUSTSEC-2026-0592), **`cookie` 0.18.3** (RUSTSEC-2026-0594) y **`pin-project-lite` 0.2.19** (la 0.2.17 estaba retirada), todos con `cargo update`. **`curve25519-dalek` 4.1.3** (RUSTSEC-2026-0620, motor AVX-512) queda como excepción: en la 4.x ese motor solo entra compilando con nightly y Resguardo se compila con stable; pasar a la 5 obliga a cambiar `crypto_box` y `ed25519-dalek`.
+
+**Comprobado:** `cargo deny check` (todo bien), `cargo fmt`, `clippy -D warnings` y `cargo test --workspace --no-fail-fast`: el servidor, con rusqlite 0.43, pasa todas (192 + las de integración); motor, protocolo y app, bien; en el agente fallan solo las 4 que restauran sin permisos de administrador en este PC (entrada del 2026-11-02). Nada de esto toca la consola.
+
+## 2026-11-27 · `ia/publicar-rutas` · Rutas de `publicar.md` en el equipo nuevo
+
+Claude Code (Opus). Pedido: corregir las rutas de `docs/publicar.md` tras pasar a otro equipo (las de antes, `E:\resguardo\` y `F:\publicar\`, ya no existen). Ahora: la llave en `$env:USERPROFILE\Secretos\resguardo\` (o en un USB) y lo que se publica en `..\publicar\<versión>`, junto al repositorio; sin rutas con el nombre del usuario. Solo documentación. En este equipo se instalaron Rust estable (1.100), las Build Tools de Visual Studio 2022, NSIS 3.13 (añadido al `PATH` del usuario) y minisign 0.12 (winget, del autor `jedisct1`; sin comparar aún su SHA-256 con el zip oficial, como pide `publicar.md` §1).
+
 ## 2026-11-02 · `ia/083-pulido` · Versión 0.8.3: unión de las cinco ramas, revisión general y publicación
 
 Claude Code (Opus), en autónomo. Pedido: «Haz un análisis general de la app y saca una nueva versión… trabaja autónomamente hasta que publiques» (con el visto bueno para subir la versión; firma y `gh release create`, el responsable).

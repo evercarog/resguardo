@@ -118,6 +118,8 @@ pub const CAMBIAN_CONFIG: &[&str] = &[
     "nombre_repositorio",
     // 0.8.1 (15t): el nombre de una copia o de una copia derivada.
     "nombre_copia",
+    // 16ab: la configuración de un equipo anterior.
+    "recuperar_configuracion",
     // 0.8.1 (H1): «Recuperar en el equipo» en una copia.
     "recuperar_en_equipo",
 ];

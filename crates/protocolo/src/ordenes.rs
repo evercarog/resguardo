@@ -146,6 +146,10 @@ pub const TIPOS: &[Tipo] = &[
     // consolas. Con la clave de administración (para que nadie confunda las copias), sin
     // espera: no reduce la protección.
     t("nombre_copia", Administracion, false, false, false),
+    // 16ab (docs/sustituir-equipo.md): recuperar la configuración de un equipo anterior (el
+    // mismo, que perdió su vínculo). Con la clave de administración y solo administradores;
+    // sin espera: no quita protección, deja el equipo como ya estaba copiando.
+    t("recuperar_configuracion", Administracion, false, false, true),
     // Plan 0.8.1 (15y): la vista previa de «No copiar» (recorre las carpetas que dice la
     // orden y cuenta lo que deja fuera cada grupo, sin copiar nada). Con la clave de
     // administración, como «Elegir en el equipo»: mira carpetas del equipo.

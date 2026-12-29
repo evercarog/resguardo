@@ -1255,6 +1255,11 @@ pub fn aplicar_config_desde(v: &mut Vinculo, c: &Value, en_equipo: bool) -> Resu
     aplicar_config_marca(v, c, en_equipo.then(|| chrono::Local::now().to_rfc3339()))
 }
 
+/// 16ab: `aplicar_config` con la configuración recuperada de un equipo anterior (sin marca).
+pub fn aplicar_config_recuperada(v: &mut Vinculo, c: &Value) -> Result<String, String> {
+    aplicar_config_marca(v, c, None)
+}
+
 /// `aplicar_config` con la marca «cambiado en el equipo» que se quiere dejar (`None`: ninguna).
 fn aplicar_config_marca(v: &mut Vinculo, c: &Value, cambiado_en_equipo: Option<String>) -> Result<String, String> {
     let mut cfg: Configuracion = serde_json::from_value(c["config"].clone()).map_err(|e| format!("Configuración no válida: {e}"))?;
@@ -1371,6 +1376,10 @@ pub fn documento(v: &Vinculo) -> Value {
         .iter()
         .map(|r| {
             let mut x = json!({ "id": r.id, "nombre": r.nombre, "destino": r.destino, "retencion": r.retencion });
+            // 16ab: su carpeta propia en el destino (renombrada o adoptada), para recuperarla.
+            if let Some(ruta) = &r.ubicacion_origen {
+                x["ruta"] = json!(ruta);
+            }
             if !r.derivadas.is_empty() {
                 x["derivadas"] = json!(r.derivadas.iter().map(|d| json!({ "id": d["id"], "nombre": d.get("nombre"), "destino": d["destino"], "cuando": d["cuando"], "filtro": d.get("filtro"), "verificacion": d.get("verificacion"), "limite": d.get("limite") })).collect::<Vec<_>>());
             }
@@ -1567,6 +1576,8 @@ pub const ADMITE: &[&str] = &[
     // 0.8.1 (15t): la orden `nombre_copia` (el nombre de una copia o de una copia derivada,
     // con la clave de administración y sin espera) y `derivadas[].nombre`.
     "nombre_copia",
+    // 16ab (docs/sustituir-equipo.md): la orden `recuperar_configuracion { equipo, seq, cifrado }`.
+    "recuperar_configuracion",
     // 0.8.1 (15v): `config.copias[].etiquetas` (las etiquetas de sus versiones) y en el resumen.
     "etiquetas_copia",
     // 0.8.1 (15gg): `guarda_copias.sueltos` (repositorios sueltos del almacén), `guarda_copias

@@ -129,6 +129,7 @@
   import SeGuardaEn from "$lib/componentes/SeGuardaEn.svelte";
   import AvisoMismoEquipo from "$lib/componentes/AvisoMismoEquipo.svelte";
   import AvisoConsolas from "$lib/componentes/AvisoConsolas.svelte";
+  import SustituyeA from "$lib/componentes/SustituyeA.svelte";
   import MoverRepositorio from "$lib/componentes/MoverRepositorio.svelte";
   import FormRepoExistente from "$lib/componentes/FormRepoExistente.svelte";
   import { admiteExternaExistente, cuerpoBloqueo, cuerpoExistente, detallesExterna, diasBloqueo, errorBloqueo, existenteCompleto, externaExtraVacia, MAX_BLOQUEO, ordenQuitarExterna, textoRetencionDestino } from "$lib/copiaExterna";
@@ -1096,6 +1097,7 @@
       </section>
     {/if}
     {#if !trasladado && actual.cliente}<AvisoConsolas cliente={actual.cliente} equipos={actual.equipos} {equipo} ahora={reloj.ahora} />{/if}
+    {#if !trasladado && actual.cliente && puede.administrar(rol)}<SustituyeA cliente={actual.cliente} equipos={actual.equipos} {equipo} />{/if}
     {#if !trasladado && puede.administrar(rol)}
       <!-- v1.52: la plantilla de sus etiquetas, para un equipo aún sin copias (nunca se aplica sola). -->
       {#each plantillasPropuestas(equipo, actual.etiquetas) as pp (pp.plantilla)}

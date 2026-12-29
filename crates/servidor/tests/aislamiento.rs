@@ -558,3 +558,24 @@ async fn borrar_archivar_y_recuperar_un_cliente() {
     let r = pedir(&p.app, "GET", &format!("/api/clientes/{a}/auditoria"), None, Some(&luis)).await;
     assert!(r.texto.contains("archivar_cliente") && r.texto.contains("recuperar_cliente"), "{}", r.texto);
 }
+
+/// 16ab: quitar un equipo «sustituido» solo si el otro recuperó su configuración (aquí no:
+/// ninguna orden `recuperar_configuracion` hecha) y nunca con el mismo equipo ni de otro cliente.
+#[tokio::test]
+async fn quitar_un_sustituido_pide_la_recuperacion() {
+    let p = servidor();
+    let ana = propietario_servidor(&p).await;
+    let r = pedir(&p.app, "POST", "/api/clientes", Some(json!({ "nombre": "Cliente A" })), Some(&ana)).await;
+    let a = r.json["id"].as_str().unwrap().to_string();
+    let (viejo, _) = equipo(&p, &ana, &a, "PC-01").await;
+    let (nuevo, _) = equipo(&p, &ana, &a, "PC-01").await;
+    let ruta = format!("/api/clientes/{a}/equipos/{}/sustituido", viejo.id);
+    let r = pedir(&p.app, "POST", &ruta, Some(json!({ "sustituido_por": nuevo.id })), Some(&ana)).await;
+    assert_eq!(r.estado, StatusCode::CONFLICT, "sin recuperar no se quita: {}", r.json);
+    let r = pedir(&p.app, "POST", &ruta, Some(json!({ "sustituido_por": viejo.id })), Some(&ana)).await;
+    assert_eq!(r.estado, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.json);
+    let r = pedir(&p.app, "POST", &ruta, Some(json!({ "sustituido_por": "no-existe" })), Some(&ana)).await;
+    assert_eq!(r.estado, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.json);
+    let r = pedir(&p.app, "GET", &format!("/api/clientes/{a}/equipos/{}", viejo.id), None, Some(&ana)).await;
+    assert_eq!(r.estado, StatusCode::OK, "sigue ahí");
+}

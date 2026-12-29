@@ -60,6 +60,7 @@ import { diferencia, pendiente, trozos, type DatosComunesCliente, type EntradaOr
 import type { Cliente, DestinoCatalogo, EntradaAuditoria, Equipo, Informe, Regla } from "../../src/lib/tipos";
 import { generarCodigo, LARGO_PREPARADO } from "../../src/lib/codigo";
 import { aConfirmar, esperando, revisar, type LoteDetalle } from "../../src/lib/despliegue";
+import { ADMITE_RECUPERAR, propuesto } from "../../src/lib/sustituir";
 import { argon2, Agente, binario, Consola, SesionE2E, Servidor } from "./actores";
 // @ts-expect-error: módulo de Node en JavaScript, sin tipos.
 import { firmarPruebas, semillaPruebas } from "../../../scripts/lib/minisign.mjs";
@@ -1615,6 +1616,125 @@ async function principal() {
       const r = e.resumen?.repositorios?.find((x) => x.id === repoId);
       return r && nVersiones(r, informeDe(e.ultimo_informe as any, repoId)) > 0;
     }, { plazo: 60_000, cada: 1000 });
+
+    // -----------------------------------------------------------------------
+    paso("7b. «Este equipo sustituye a…» (0.8.4): D pierde su vínculo, entra como nuevo y recupera su configuración sin duplicar copias");
+    {
+      const D = new Agente("EQUIPO-D", agenteBin, dir("agente-d"), path.join(registros, "agente-d.log"));
+      const datosD = dir("datos-d");
+      crearDatos(datosD, 4);
+      const viejo = await consolaR.emparejar(c, D, CLAVE_ADMIN);
+      const accesoD = await consolaR.hechaSellada<Acceso>(c, eqA.id, "guarda_copias", { anadir: viejo.id }, { claveAdmin: CLAVE_ADMIN });
+      const repoD = "ventas-d";
+      const contrasenaD = Buffer.from(aleatorio(32)).toString("base64url");
+      const destinoD = {
+        id: `almacen-${eqA.id.slice(0, 8)}`,
+        nombre: eqA.nombre,
+        tipo: "rest",
+        donde: accesoD.destino.donde,
+        usuario: accesoD.destino.usuario,
+        secreto: accesoD.destino.secreto,
+        ca_pem: accesoD.destino.ca_pem,
+        equipo_almacen: eqA.id,
+      };
+      await consolaR.hecha(c, viejo.id, "crear_repositorio", { id: repoD, nombre: "Ventas", contrasena: contrasenaD, destino: destinoD }, { claveAdmin: CLAVE_ADMIN }, {}, 120_000);
+      const horaD = HH(new Date(Date.now() + 5 * 3600_000));
+      const horario = { dias: [1, 2, 3, 4, 5, 6, 7], horas: [horaD] };
+      const copiasD = [
+        { id: "ventas", nombre: "Ventas", repo: repoD, carpetas: [path.join(datosD, "Facturas")], exclusiones: ["*.tmp"], horario, activa: true, gancho: null },
+        { id: "notas", nombre: "Notas", repo: repoD, carpetas: [datosD], exclusiones: ["cache"], horario, activa: true, gancho: null },
+      ];
+      // Con su verificación semanal, como el equipo real: también tiene que recuperarse.
+      const configD = { v: 1, copias: copiasD, verificaciones: { [repoD]: { cada_dias: 7, porcentaje: 25 } } };
+      await consolaR.hecha(c, viejo.id, "config", { config: configD }, { claveAdmin: CLAVE_ADMIN });
+      const copiar = async (id: string, copia: string) => {
+        const de = async () => (await consolaR.equipo(c, id)).resumen?.copias?.find((x) => x.id === copia)?.ultima;
+        const antes = (await de())?.cuando;
+        await consolaR.hecha(c, id, "copiar_ahora", { copia, repo: repoD });
+        const u = await esperar(`que termine «${copia}» de D`, async () => {
+          const x = await de();
+          return x && x.cuando !== antes ? x : null;
+        }, { plazo: 120_000, cada: 500 });
+        igual(u.estado, "ok", `La copia «${copia}» de D`);
+      };
+      await copiar(viejo.id, "ventas");
+      await copiar(viejo.id, "notas");
+      const versionesD = () => {
+        // Con --no-lock, para no dejar nada en el repositorio que se mira.
+        const ca = dir("ca-almacen-d.crt");
+        fs.writeFileSync(ca, accesoD.destino.ca_pem);
+        const conf = JSON.parse(fs.readFileSync(path.join(D.dir, "agent.json"), "utf8"));
+        const ubicacion = conf.repos.find((r: any) => r.id === repoD).location as string;
+        const r = ejecutar(resticBin, ["-r", ubicacion, "--cacert", ca, "--no-lock", "snapshots", "--json"], {
+          env: { RESTIC_PASSWORD: contrasenaD, RESTIC_REST_USERNAME: accesoD.destino.usuario, RESTIC_REST_PASSWORD: accesoD.destino.secreto },
+        });
+        comprobar(r.codigo === 0, "restic snapshots del repositorio de D", r.salida);
+        return (JSON.parse(r.salida.slice(r.salida.indexOf("["))) as unknown[]).length;
+      };
+      igual(versionesD(), 2, "Versiones de D antes de perder el vínculo");
+      const planesD = () => {
+        const conf = JSON.parse(fs.readFileSync(path.join(D.dir, "agent.json"), "utf8"));
+        return { repos: conf.repos.map((r: any) => [r.id, r.location]), planes: conf.repos.flatMap((r: any) => (r.plans ?? []).map((p: any) => p.id)).sort() };
+      };
+      const antesD = planesD();
+      comprobar(antesD.planes.length >= 2, "agent.json tiene las dos copias", antesD);
+
+      // El caso real: un reinicio forzado deja los archivos del vínculo con su tamaño y todo a cero.
+      await D.parar();
+      for (const n of ["servidor.bin", "servidor.bin.anterior"]) {
+        const f = path.join(D.dir, "privado", n);
+        if (fs.existsSync(f)) fs.writeFileSync(f, Buffer.alloc(fs.statSync(f).size));
+      }
+      D.arrancar();
+      await esperar("que el servidor vea a D sin conexión", async () => !(await consolaR.equipo(c, viejo.id)).conectado, { plazo: 60_000, cada: 500 });
+      const nuevo = await consolaR.emparejar(c, D, CLAVE_ADMIN);
+      comprobar(nuevo.id !== viejo.id, "Entra como un equipo nuevo", [viejo.id, nuevo.id]);
+      const listo = await esperar("el resumen del D nuevo", async () => {
+        const e = await consolaR.equipo(c, nuevo.id);
+        return e.resumen?.admite?.includes(ADMITE_RECUPERAR) ? e : null;
+      }, { plazo: 60_000, cada: 500 });
+      const lista = (await consolaR.ok("GET", `/api/clientes/${c.id}/equipos`)) as Equipo[];
+      igual(propuesto(listo, lista)?.id, viejo.id, "La consola propone recuperar la configuración del viejo");
+
+      // Antes de recuperar no se puede quitar el viejo.
+      const pronto = await consolaR.pedir("POST", `/api/clientes/${c.id}/equipos/${viejo.id}/sustituido`, { sustituido_por: nuevo.id });
+      igual(pronto.estado, 409, "Quitar el viejo antes de recuperar");
+      const cfg = await consolaR.ok("GET", `/api/clientes/${c.id}/equipos/${viejo.id}/config`);
+      comprobar(cfg?.cifrado, "El servidor guarda la configuración cifrada del viejo", cfg);
+      const rec = await consolaR.hecha(c, nuevo.id, "recuperar_configuracion", { equipo: viejo.id, seq: cfg.seq, cifrado: cfg.cifrado }, { claveAdmin: CLAVE_ADMIN });
+      log(`Recuperación: ${rec.mensaje}`);
+      comprobar(/1 repositorio/.test(rec.mensaje ?? "") && /2 copias/.test(rec.mensaje ?? ""), "Dice lo que recuperó", rec.mensaje);
+      const recuperado = await esperar("las copias de D en su ficha nueva", async () => {
+        const e = await consolaR.equipo(c, nuevo.id);
+        return e.resumen?.copias?.length === 2 && e.resumen?.repositorios?.length === 1 ? e : null;
+      }, { plazo: 60_000, cada: 500 });
+      igual(recuperado.resumen!.copias!.map((k) => k.id).sort(), ["notas", "ventas"], "Las mismas copias, con sus ids");
+      igual(planesD(), antesD, "agent.json: el mismo repositorio y las mismas copias, sin duplicar");
+      igual(recuperado.resumen!.repositorios![0].verificacion_auto?.cada_dias, 7, "La verificación semanal también se recupera");
+
+      // Y se gestiona de verdad: copia, desbloquea y verifica en el mismo repositorio de siempre.
+      await copiar(nuevo.id, "ventas");
+      igual(versionesD(), 3, "La copia nueva va al mismo repositorio, una sola vez");
+      await consolaR.hecha(c, nuevo.id, "desbloquear", { repo: repoD });
+      const antesVerD = Date.now();
+      await consolaR.hecha(c, nuevo.id, "verificar_ahora", { repo: repoD });
+      const verD = await esperar("la verificación del repositorio recuperado", async () => {
+        const inf = informeDe((await consolaR.equipo(c, nuevo.id)).ultimo_informe as any, repoD);
+        return inf?.verificacion?.ultima && new Date(inf.verificacion.ultima).getTime() >= antesVerD - 2_000 ? inf.verificacion : null;
+      }, { plazo: 180_000, cada: 1000 });
+      igual(verD.resultado, "ok", `Verificación del repositorio recuperado (${verD.mensaje_corto ?? ""})`);
+      // Una configuración posterior sigue sin duplicar nada.
+      await consolaR.hecha(c, nuevo.id, "config", { config: configD }, { claveAdmin: CLAVE_ADMIN });
+      igual(planesD().planes, antesD.planes, "Tras otra configuración, las mismas copias");
+
+      // Quitar el viejo: solo de la lista; el nuevo sigue copiando con el mismo usuario del almacén.
+      await consolaR.ok("POST", `/api/clientes/${c.id}/equipos/${viejo.id}/sustituido`, { sustituido_por: nuevo.id });
+      const quedan = (await consolaR.ok("GET", `/api/clientes/${c.id}/equipos`)) as Equipo[];
+      comprobar(!quedan.some((e) => e.id === viejo.id) && quedan.some((e) => e.id === nuevo.id), "El viejo ya no está en la lista", quedan.map((e) => [e.id, e.nombre]));
+      await copiar(nuevo.id, "notas");
+      igual(versionesD(), 4, "Quitar el viejo no toca el almacén: la siguiente copia entra igual");
+      await D.parar();
+    }
 
     // -----------------------------------------------------------------------
     paso("8. Varias consolas a la vez: B se gestiona también desde un tercer servidor (otra sal); quitar una deja la otra");
