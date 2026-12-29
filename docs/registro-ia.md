@@ -31,6 +31,10 @@ Claude Code (Opus). Pedido: arreglar el trabajo de cargo-deny del CI, que falla 
 
 **Comprobado:** `cargo deny check` (todo bien), `cargo fmt`, `clippy -D warnings` y `cargo test --workspace --no-fail-fast`: el servidor, con rusqlite 0.43, pasa todas (192 + las de integración); motor, protocolo y app, bien; en el agente fallan solo las 4 que restauran sin permisos de administrador en este PC (entrada del 2026-11-02). Nada de esto toca la consola.
 
+## 2026-11-27 · `ia/publicar-rutas` · Rutas de `publicar.md` en el equipo nuevo
+
+Claude Code (Opus). Pedido: corregir las rutas de `docs/publicar.md` tras pasar a otro equipo (las de antes, `E:\resguardo\` y `F:\publicar\`, ya no existen). Ahora: la llave en `$env:USERPROFILE\Secretos\resguardo\` (o en un USB) y lo que se publica en `..\publicar\<versión>`, junto al repositorio; sin rutas con el nombre del usuario. Solo documentación. En este equipo se instalaron Rust estable (1.100), las Build Tools de Visual Studio 2022, NSIS 3.13 (añadido al `PATH` del usuario) y minisign 0.12 (winget, del autor `jedisct1`; sin comparar aún su SHA-256 con el zip oficial, como pide `publicar.md` §1).
+
 ## 2026-11-02 · `ia/083-pulido` · Versión 0.8.3: unión de las cinco ramas, revisión general y publicación
 
 Claude Code (Opus), en autónomo. Pedido: «Haz un análisis general de la app y saca una nueva versión… trabaja autónomamente hasta que publiques» (con el visto bueno para subir la versión; firma y `gh release create`, el responsable).
