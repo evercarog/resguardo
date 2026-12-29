@@ -578,4 +578,24 @@ async fn quitar_un_sustituido_pide_la_recuperacion() {
     assert_eq!(r.estado, StatusCode::UNPROCESSABLE_ENTITY, "{}", r.json);
     let r = pedir(&p.app, "GET", &format!("/api/clientes/{a}/equipos/{}", viejo.id), None, Some(&ana)).await;
     assert_eq!(r.estado, StatusCode::OK, "sigue ahí");
+
+    // 0.8.5: la orden se mandó desde otra consola del equipo. Aquí no consta como orden, pero el
+    // equipo nuevo lo cuenta en su historial común: con eso basta (solo si salió bien).
+    let auth = nuevo.auth();
+    let subir = |id: &'static str, orden: &'static str, resultado: &'static str| {
+        let cuerpo = json!({ "entradas": [{ "id": id, "hora": chrono::Local::now().to_rfc3339(), "tipo": "orden", "orden": orden, "resultado": resultado }] });
+        let (app, auth) = (p.app.clone(), auth.clone());
+        async move { pedir_bytes(&app, "POST", "/api/agente/historial", Body::from(cuerpo.to_string()), "application/json", None, Some(&auth)).await }
+    };
+    assert_eq!(subir("o1", "config", "hecha").await.estado, StatusCode::OK);
+    assert_eq!(subir("o2", "recuperar_configuracion", "fallida").await.estado, StatusCode::OK);
+    let r = pedir(&p.app, "POST", &ruta, Some(json!({ "sustituido_por": nuevo.id })), Some(&ana)).await;
+    assert_eq!(r.estado, StatusCode::CONFLICT, "otra orden, o una que falló, no cuentan: {}", r.json);
+    assert_eq!(subir("o3", "recuperar_configuracion", "hecha").await.estado, StatusCode::OK);
+    let r = pedir(&p.app, "POST", &ruta, Some(json!({ "sustituido_por": nuevo.id })), Some(&ana)).await;
+    assert_eq!(r.estado, StatusCode::NO_CONTENT, "{}", r.texto);
+    let r = pedir(&p.app, "GET", &format!("/api/clientes/{a}/equipos/{}", viejo.id), None, Some(&ana)).await;
+    assert_eq!(r.estado, StatusCode::NOT_FOUND, "ya no está");
+    let r = pedir(&p.app, "GET", &format!("/api/clientes/{a}/equipos/{}", nuevo.id), None, Some(&ana)).await;
+    assert_eq!(r.estado, StatusCode::OK, "el nuevo sigue");
 }

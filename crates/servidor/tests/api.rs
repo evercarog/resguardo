@@ -1945,6 +1945,36 @@ async fn historial_con_las_vueltas_de_la_retencion() {
 /// Los avisos que llegan con el historial tienen su propio tope por día (el de
 /// `/api/agente/aviso` es de 60 por hora: el historial no debe saltárselo) y
 /// nunca quedan con fecha futura (encima de los demás en la lista).
+/// 0.8.5: una subida grande de un agente 0.8.4 o anterior (500 entradas de casi 3 KiB, más de
+/// 1 MiB) cabe en una petición; por encima del tope del cuerpo, 413.
+#[tokio::test]
+async fn historial_una_subida_grande_cabe() {
+    let p = servidor();
+    let cookie = propietario(&p).await;
+    let (_c, ag) = cliente_con_equipo(&p, &cookie).await;
+    let auth = ag.auth();
+    let cab = [("authorization", auth.as_str())];
+    // Sin nada aún: el sondeo dice que no tiene historial de este equipo.
+    let r = pedir(&p.app, "POST", "/api/agente/tomar", Some(json!({ "reto": B64.encode([1u8; 32]) })), None, &cab).await;
+    assert_eq!(r.estado, StatusCode::OK, "{}", r.json);
+    assert_eq!(r.json["historial"]["ultima"], Value::Null);
+    // Un aviso que llegó en su momento no se repite al subir el historial.
+    let r = pedir(&p.app, "POST", "/api/agente/aviso", Some(json!({ "tipo": "intentos_fallidos", "mensaje": "Clave mal 5 veces." })), None, &cab).await;
+    assert!(r.estado.is_success(), "{}", r.json);
+    let hora = chrono::Local::now().to_rfc3339();
+    let entradas = |n: usize, relleno: usize| -> Value {
+        json!({ "entradas": (0..n).map(|i| json!({ "id": format!("g{i}"), "hora": hora, "tipo": "copia", "repo": "r1", "copia": "docs", "resultado": "ok", "mensaje": "m".repeat(relleno) })).collect::<Vec<_>>() })
+    };
+    let cuerpo = entradas(500, 2900);
+    let bytes = cuerpo.to_string().len();
+    assert!(bytes > 1024 * 1024 + 300 * 1024, "{bytes}");
+    let r = pedir(&p.app, "POST", "/api/agente/historial", Some(cuerpo), None, &cab).await;
+    assert_eq!(r.estado, StatusCode::OK, "{bytes} bytes: {}", r.json);
+    assert_eq!(r.json["nuevas"], 500);
+    let r = pedir(&p.app, "POST", "/api/agente/historial", Some(entradas(500, 9000)), None, &cab).await;
+    assert_eq!(r.estado, StatusCode::PAYLOAD_TOO_LARGE, "más de 4 MiB");
+}
+
 #[tokio::test]
 async fn avisos_del_historial_con_tope_y_sin_fecha_futura() {
     use resguardo_servidor::agentes::MAX_AVISOS_HISTORIAL_DIA as MAX;
