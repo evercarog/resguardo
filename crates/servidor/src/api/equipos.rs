@@ -495,26 +495,6 @@ pub async fn verificar_auditoria(State(st): State<St>, u: Usuario, Path(c): Path
     }))
 }
 
-#[cfg(test)]
-mod pruebas {
-    use super::normalizar_etiquetas;
-
-    #[test]
-    fn etiquetas_limpias() {
-        let v = |xs: &[&str]| xs.iter().map(|x| x.to_string()).collect::<Vec<_>>();
-        assert_eq!(
-            normalizar_etiquetas(&v(&["  Contabilidad ", "contabilidad", "Servidores", "", "Sede  norte"])).unwrap(),
-            v(&["Contabilidad", "Servidores", "Sede norte"])
-        );
-        assert!(normalizar_etiquetas(&v(&["a,b"])).is_err(), "sin comas");
-        assert!(normalizar_etiquetas(&v(&["x\u{7}"])).is_err(), "sin control");
-        assert!(normalizar_etiquetas(&v(&[&"x".repeat(33)])).is_err());
-        assert!(normalizar_etiquetas(&v(&[&"ñ".repeat(32)])).is_ok(), "32 caracteres, no bytes");
-        let once: Vec<String> = (0..11).map(|i| format!("e{i}")).collect();
-        assert!(normalizar_etiquetas(&once).is_err());
-    }
-}
-
 #[derive(Deserialize)]
 pub struct QuitarSustituido {
     pub sustituido_por: String,
@@ -560,4 +540,24 @@ pub async fn quitar_sustituido(State(st): State<St>, u: Usuario, Path((c, e)): P
     .await??;
     st.vivo.avisar(&c, crate::vivo::Cambio::Equipo(&e));
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::normalizar_etiquetas;
+
+    #[test]
+    fn etiquetas_limpias() {
+        let v = |xs: &[&str]| xs.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert_eq!(
+            normalizar_etiquetas(&v(&["  Contabilidad ", "contabilidad", "Servidores", "", "Sede  norte"])).unwrap(),
+            v(&["Contabilidad", "Servidores", "Sede norte"])
+        );
+        assert!(normalizar_etiquetas(&v(&["a,b"])).is_err(), "sin comas");
+        assert!(normalizar_etiquetas(&v(&["x\u{7}"])).is_err(), "sin control");
+        assert!(normalizar_etiquetas(&v(&[&"x".repeat(33)])).is_err());
+        assert!(normalizar_etiquetas(&v(&[&"ñ".repeat(32)])).is_ok(), "32 caracteres, no bytes");
+        let once: Vec<String> = (0..11).map(|i| format!("e{i}")).collect();
+        assert!(normalizar_etiquetas(&once).is_err());
+    }
 }
