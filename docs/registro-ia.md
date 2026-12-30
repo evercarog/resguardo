@@ -2,6 +2,30 @@
 
 Cada sesión de un asistente de IA añade una entrada **al principio** (la más reciente arriba). Ver `AGENTS.md`.
 
+## 2026-12-29 · `ia/085-version` · Versión 0.8.5
+
+Claude Code (Fable). Pedido del responsable: preparar la 0.8.5 con el arreglo de `ia/085-sustituir-dos-consolas` (entrada siguiente), para poder quitar el equipo sustituido en la segunda consola de un equipo real y que su historial vuelva a subir.
+
+Versión 0.8.5 en el agente y el servidor (`Cargo.toml` y `Cargo.lock`); contrato numerado **v1.103**. Nada más cambia respecto a esa rama. Lo no probado es lo de la entrada siguiente; el resultado del e2e y de las comprobaciones, en el PR.
+
+## 2026-12-29 · `ia/085-sustituir-dos-consolas` · Quitar el equipo sustituido en una segunda consola, y el historial que no entraba
+
+Claude Code (Fable). Pedido: tras publicar la 0.8.4 y hacer la primera recuperación en un equipo real (bien: 3 repositorios y 4 copias, sin duplicar), al conectar el equipo nuevo a su segunda consola no se pudo quitar allí la ficha vieja, y su historial no entraba en ninguna de las dos.
+
+**Dos fallos, uno detrás del otro:**
+
+- **«El otro equipo aún no ha recuperado su configuración» (409) en la segunda consola.** `quitar_sustituido` solo miraba las órdenes de **ese** servidor; la orden se mandó desde la otra consola. Ahora mira también el historial común del equipo nuevo (entrada `orden`, `recuperar_configuracion`, `hecha`, posterior al último contacto del viejo). No es una frontera de seguridad (pide administrador del cliente): es la guarda para no quitar el viejo antes de tiempo.
+- **«El servidor no aceptó el historial (413)» en cada vuelta**, desde que el equipo se volvió a vincular: ni una entrada subida en 24 días a la consola que ya tenía, y tampoco a la nueva. El servidor admite ahora 4 MiB en esa ruta (así los agentes 0.8.4 ya instalados suben sin actualizarse) y el agente manda tandas de 256 KiB y, ante un 413, las parte en dos hasta de una en una.
+
+**Pruebas:** `quitar_un_sustituido_pide_la_recuperacion` (otra orden o una fallida no cuentan; la hecha sí, y el viejo desaparece), `historial_una_subida_grande_cabe` (500 entradas, 1,4 MiB; por encima de 4 MiB, 413) y `una_tanda_que_no_cabe_se_parte` en el agente.
+
+**Sin probar / dudoso:**
+
+- **No encontré por qué la petición pasaba de 1 MiB.** Con los datos del equipo real, las tandas calculadas como las arma `bitacora::tandas` salen de 920 KiB como mucho, y el servidor acepta ese tamaño en la prueba. El 413 solo puede salir del tope del cuerpo, así que el cuerpo real era mayor de lo que el agente calculaba, pero no sé en qué. El arreglo no depende de saberlo (tandas pequeñas, partirlas y un tope más alto), pero conviene mirarlo: si tras actualizar el servidor el equipo real sigue con 413, la causa es otra.
+- Sin prueba de punta a punta con dos consolas: el paso 7b del e2e usa una. Falta añadir «conectar a la segunda y quitar allí el viejo».
+- Las versiones no se tocaron (regla 6): al publicar, 0.8.5 del servidor y del agente.
+- El disco de este equipo se llenó al compilar: `cargo clean -p resguardo-servidor` liberó 33 GiB de compilaciones viejas.
+
 ## 2026-12-29 · `ia/084-version` · Versión 0.8.4: unión, prueba de punta a punta de «Este equipo sustituye a…» y avisos nuevos
 
 Claude Code (Opus y Fable). Pedido: preparar la 0.8.4 para arreglar un equipo real que, tras perder su vínculo y volver a vincularse, sale dos veces en su consola (la ficha vieja «sin contacto» con sus copias y la nueva «sin copias»); el equipo sigue copiando, pero sus verificaciones fallan por bloqueos antiguos que desde la consola no se pueden quitar.

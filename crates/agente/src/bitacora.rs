@@ -46,8 +46,10 @@ pub const MESES_DETALLE: i64 = 12;
 pub const MAX_BYTES: u64 = 50 * 1024 * 1024;
 /// Entradas por petición al servidor (su límite).
 pub const POR_SUBIDA: usize = 500;
-/// Y como mucho tanto por petición (el límite del servidor es 1 MiB).
-pub const BYTES_POR_SUBIDA: usize = 900 * 1024;
+/// Y como mucho tanto por petición. El límite del servidor era 1 MiB, y con tandas de 900 KiB
+/// una subida entera se quedaba sin entrar en un equipo real (413 en cada vuelta, 0.8.4): ahora
+/// van holgadas y, si aun así el servidor dice que no caben, se parten ([`enviar_tanda`]).
+pub const BYTES_POR_SUBIDA: usize = 256 * 1024;
 /// Lo que se vuelve a mirar antes de la última hora que tiene el servidor (relojes
 /// y procesos que escriben a la vez); lo repetido no cuenta dos veces.
 const MARGEN_MIN: i64 = 10;
@@ -496,7 +498,29 @@ struct Subidas {
 /// Una por servidor (v1.35: con varias consolas, cada una lleva su cuenta).
 static SUBIDAS: Mutex<Option<std::collections::HashMap<String, Subidas>>> = Mutex::new(None);
 
-/// Sube lo que falte en el servidor (en tandas de 500, lo más reciente primero).
+/// Quien hace la petición de una tanda: (código, respuesta).
+pub type Envio<'a> = dyn Fn(&[Value]) -> Result<(u16, Value), String> + 'a;
+
+/// Manda una tanda. Si el servidor dice que no cabe (413), la parte en dos y lo intenta con cada
+/// mitad, hasta de una en una; una sola entrada que no cabe se deja (el servidor no la guardaría).
+/// Devuelve la `ultima` que diga el servidor. `enviar` hace la petición: (código, respuesta).
+pub fn enviar_tanda(tanda: &[Value], enviar: &Envio) -> Result<Option<String>, String> {
+    let (codigo, r) = enviar(tanda)?;
+    if (200..300).contains(&codigo) {
+        return Ok(r["ultima"].as_str().map(str::to_string));
+    }
+    if codigo != 413 {
+        return Err(format!("El servidor no aceptó el historial ({codigo})."));
+    }
+    if tanda.len() <= 1 {
+        return Ok(None);
+    }
+    let (a, b) = tanda.split_at(tanda.len() / 2);
+    let primera = enviar_tanda(a, enviar)?;
+    Ok(enviar_tanda(b, enviar)?.or(primera))
+}
+
+/// Sube lo que falte en el servidor (en tandas, lo más reciente primero).
 /// Devuelve la nueva `ultima` del servidor. Solo si el servidor lo admite (`ultima`
 /// de su `hola`).
 pub fn subir(v: &crate::servidor_v2::Vinculo, ultima: Option<&str>) -> Result<Option<String>, String> {
@@ -534,12 +558,9 @@ pub fn subir_en(dir: &Path, v: &crate::servidor_v2::Vinculo, ultima: Option<&str
     let falta = pendientes(leer_de(dir), if entera { None } else { ultima }, &ya);
     let mut nueva = ultima.map(str::to_string);
     for tanda in tandas(&falta) {
-        let (codigo, r) = crate::servidor_v2::llamar(v, "POST", "/api/agente/historial", Some(&json!({ "entradas": tanda })))?;
-        if !(200..300).contains(&codigo) {
-            return Err(format!("El servidor no aceptó el historial ({codigo})."));
-        }
-        if let Some(u) = r["ultima"].as_str() {
-            nueva = Some(u.to_string());
+        let enviar = |t: &[Value]| crate::servidor_v2::llamar(v, "POST", "/api/agente/historial", Some(&json!({ "entradas": t })));
+        if let Some(u) = enviar_tanda(tanda, &enviar)? {
+            nueva = Some(u);
         }
         let mut g = SUBIDAS.lock().unwrap_or_else(|e| e.into_inner());
         let s = g.get_or_insert_with(Default::default).entry(clave_proceso.clone()).or_default();
@@ -712,6 +733,28 @@ mod tests {
         let vieja = l.iter().find(|e| e["id"] == "ret-061").unwrap();
         assert_eq!((vieja["compactada"].as_bool(), vieja["quitadas"].as_u64(), vieja.get("versiones")), (Some(true), Some(2), None), "las cifras se quedan");
         let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn una_tanda_que_no_cabe_se_parte() {
+        use std::cell::RefCell;
+        let v: Vec<Value> = (0..10).map(|i| json!({ "id": format!("e{i}") })).collect();
+        // Un servidor que solo acepta de 3 en 3 como mucho.
+        let vistas = RefCell::new(Vec::new());
+        let enviar = |t: &[Value]| {
+            if t.len() > 3 {
+                return Ok((413, Value::Null));
+            }
+            vistas.borrow_mut().extend(t.iter().map(|e| e["id"].as_str().unwrap().to_string()));
+            Ok((200, json!({ "ultima": format!("u-{}", t.last().unwrap()["id"].as_str().unwrap()) })))
+        };
+        assert_eq!(enviar_tanda(&v, &enviar).unwrap().as_deref(), Some("u-e9"));
+        assert_eq!(*vistas.borrow(), (0..10).map(|i| format!("e{i}")).collect::<Vec<_>>(), "todas, una vez y en orden");
+        // Ni de una en una: se dejan, sin error (las demás tandas siguen).
+        assert_eq!(enviar_tanda(&v, &|_| Ok((413, Value::Null))).unwrap(), None);
+        // Otro error corta la subida, como antes.
+        assert!(enviar_tanda(&v, &|_| Ok((500, Value::Null))).unwrap_err().contains("500"));
+        assert!(enviar_tanda(&v, &|_| Err("sin red".into())).is_err());
     }
 
     #[test]

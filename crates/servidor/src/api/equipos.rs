@@ -504,7 +504,8 @@ pub struct QuitarSustituido {
 /// equipo perdió su vínculo, se volvió a vincular y el nuevo recuperó su configuración. Solo si
 /// el viejo no está conectado y el nuevo (del mismo cliente) tiene una orden
 /// `recuperar_configuracion` hecha después del último contacto del viejo (el servidor ve el tipo
-/// y el estado; el cuerpo va sellado). Solo lo borra aquí: no le manda nada a ningún equipo ni
+/// y el estado; el cuerpo va sellado), mandada desde aquí o, desde la 0.8.5, desde otra de sus
+/// consolas (lo dice el historial común del equipo). Solo lo borra aquí: no le manda nada a ningún equipo ni
 /// al almacén (su usuario lo usa ahora el nuevo). Sus órdenes sin aplicar se cancelan.
 pub async fn quitar_sustituido(State(st): State<St>, u: Usuario, Path((c, e)): Path<(String, String)>, Json(p): Json<QuitarSustituido>) -> Res<StatusCode> {
     let (ctx, _) = u.miembro(&st, &c, Rol::Administrador).await?;
@@ -523,6 +524,14 @@ pub async fn quitar_sustituido(State(st): State<St>, u: Usuario, Path((c, e)): P
         }
         let desde = viejo.ultimo_contacto.unwrap_or(0);
         let recuperada = db.ordenes_equipo(&ctx, &nuevo, 200)?.iter().any(|o| o.tipo == "recuperar_configuracion" && o.estado == "hecha" && o.emitida >= desde);
+        // 0.8.5: con varias consolas, la orden se mandó desde otra y aquí no consta; el equipo lo
+        // cuenta a todas en su historial común (`orden`, consolas-multiples.md §5.8).
+        let recuperada = recuperada || {
+            let f = crate::almacen::FiltroHistorial { desde: Some(desde), tipos: vec!["orden".into()], ..Default::default() };
+            db.historial(&ctx, &nuevo, &f, 500)?.iter().any(|h| {
+                serde_json::from_str::<serde_json::Value>(&h.datos).is_ok_and(|d| d["orden"] == "recuperar_configuracion" && d["resultado"] == "hecha")
+            })
+        };
         if !recuperada {
             return Ok(Err(ErrorApi::conflicto("El otro equipo aún no ha recuperado su configuración: hazlo antes de quitarlo.")));
         }

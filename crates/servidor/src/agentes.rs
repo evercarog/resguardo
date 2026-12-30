@@ -44,7 +44,9 @@ pub fn router() -> Router<St> {
         .route("/api/agente/aviso", post(aviso_http))
         // C1 (plan 0.8.2, 15uu): el equipo deja esta consola desde el propio equipo.
         .route("/api/agente/dejada", post(dejada_http))
-        .route("/api/agente/historial", post(historial_http))
+        // 0.8.5: una subida entera del historial (un equipo recién conectado a esta consola) no cabía
+        // en 1 MiB con agentes 0.8.4 o anteriores y se quedaba sin subir (413 en cada vuelta).
+        .route("/api/agente/historial", post(historial_http).layer(DefaultBodyLimit::max(MAX_CUERPO_HISTORIAL)))
         .route("/api/agente/progreso", post(progreso_http))
         .route("/api/agente/sesiones/{s}/mensajes", get(leer_sesion).post(escribir_sesion))
         .route("/api/agente/relevos/{r}/trozos/{n}", put(subir_trozo).layer(DefaultBodyLimit::max(MAX_TROZO)))
@@ -868,6 +870,8 @@ async fn dejada_http(State(st): State<St>, a: Agente, Json(d): Json<Dejada>) -> 
 
 /// Entradas por petición y tamaño de cada una (en JSON).
 pub const MAX_ENTRADAS_HISTORIAL: usize = 500;
+/// El cuerpo entero de una subida (0.8.5). Lo que se guarda sigue acotado por entrada.
+pub const MAX_CUERPO_HISTORIAL: usize = 4 * 1024 * 1024;
 const MAX_ENTRADA_HISTORIAL: usize = 4 * 1024;
 /// v1.45: una vuelta de la retención lleva las versiones que quitó (como mucho 2000; el agente la recorta a 96 KiB).
 pub const MAX_ENTRADA_RETENCION: usize = 96 * 1024;
