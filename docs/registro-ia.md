@@ -2,6 +2,12 @@
 
 Cada sesión de un asistente de IA añade una entrada **al principio** (la más reciente arriba). Ver `AGENTS.md`.
 
+## 2026-12-29 · `ia/085-version` · Versión 0.8.5
+
+Claude Code (Fable). Pedido del responsable: preparar la 0.8.5 con el arreglo de `ia/085-sustituir-dos-consolas` (entrada siguiente), para poder quitar el equipo sustituido en la segunda consola de un equipo real y que su historial vuelva a subir.
+
+Versión 0.8.5 en el agente y el servidor (`Cargo.toml` y `Cargo.lock`); contrato numerado **v1.103**. Nada más cambia respecto a esa rama. Lo no probado es lo de la entrada siguiente; el resultado del e2e y de las comprobaciones, en el PR.
+
 ## 2026-12-29 · `ia/085-sustituir-dos-consolas` · Quitar el equipo sustituido en una segunda consola, y el historial que no entraba
 
 Claude Code (Fable). Pedido: tras publicar la 0.8.4 y hacer la primera recuperación en un equipo real (bien: 3 repositorios y 4 copias, sin duplicar), al conectar el equipo nuevo a su segunda consola no se pudo quitar allí la ficha vieja, y su historial no entraba en ninguna de las dos.
